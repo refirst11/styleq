@@ -222,6 +222,26 @@ describe('styleq()', () => {
     expect(inlineStyle3).toEqual(null);
   });
 
+  test('dedupes against cached styles that follow an empty inline style', () => {
+    const a = { $$css: true, a: 'a' };
+    const inline = { a: 'inline' };
+    styleq([a]);
+    expect(styleq([inline, a, {}])).toEqual(['a', null, '']);
+  });
+
+  test('supports calls made while merging', () => {
+    const a = { $$css: true, x: 'ax', y: 'ay' };
+    const b = {
+      $$css: true,
+      y: 'by',
+      get x() {
+        styleq({ $$css: true, x: 'n', q: 'q' }, { $$css: true, y: 'm' });
+        return 'bx';
+      }
+    };
+    expect(styleq([a, b])[0]).toBe('by bx');
+  });
+
   test('disableMix dedupes inline styles', () => {
     const [, inlineStyle] = styleqNoMix([{ a: 'a' }, { a: 'aa' }]);
     expect(inlineStyle).toEqual({ a: 'aa' });
