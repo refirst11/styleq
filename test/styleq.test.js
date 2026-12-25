@@ -271,6 +271,18 @@ describe('styleq()', () => {
     expect(styleqNoMix([a, b, binline])).toEqual(styleqNoMix([a, binline, b]));
   });
 
+  test('returns the same result however often a style is reused', () => {
+    const reused = { $$css: true, a: 'a', b: 'b', c: null };
+    for (let i = 0; i < 200; i++) {
+      const created = { $$css: true, b: 'b2', c: 'c2' };
+      expect(styleq(reused, created, { a: 1 })).toEqual([
+        'b2 c2',
+        { a: 1 },
+        ''
+      ]);
+    }
+  });
+
   test('supports generating debug strings', () => {
     const a = { $$css: 'path/to/a:1', a: 'aaa' };
     const b = { $$css: 'path/to/b:2', b: 'bbb' };

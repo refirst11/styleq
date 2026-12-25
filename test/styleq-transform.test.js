@@ -110,6 +110,19 @@ describe('transform: styles', () => {
     expect(order).toEqual(['a3', 'a2', 'a1']);
   });
 
+  test('skips only null, undefined and false', () => {
+    const seen = [];
+    const styleqWithSeen = styleq.factory({
+      transform(style) {
+        seen.push(style);
+        return style;
+      }
+    });
+    const result = styleqWithSeen(null, undefined, false, 0, '');
+    expect(result).toEqual(['', null, '']);
+    expect(seen).toEqual(['', 0]);
+  });
+
   test('transforms deeply nested styles', () => {
     let styles = fixture;
     for (let i = 0; i < 50000; i++) {

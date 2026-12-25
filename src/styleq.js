@@ -118,7 +118,7 @@ function createStyleq(options?: StyleqOptions): Styleq {
     // Iterate over styles from last to first
     while (styles.length > 0) {
       const possibleStyle = styles.pop();
-      if (!possibleStyle) {
+      if (possibleStyle == null || possibleStyle === false) {
         continue;
       }
       // Push nested styles back onto the stack to be processed
