@@ -194,9 +194,9 @@ function createStyleq(options?: StyleqOptions): Styleq {
         }
       } else {
         // Saving a shape is slow and wasted on an object that is never used
-        // again. Saving one in 16 still reaches the styles that are reused.
+        // again. Saving one in 64 still reaches the styles that are reused.
         const saved: Shape | null =
-          isDynamic && (++reads & 15) === 0 ? [] : null;
+          isDynamic && (++reads & 63) === 0 ? [] : null;
         for (const prop in style) {
           const value = style[prop];
           if (prop === '$$css') {
