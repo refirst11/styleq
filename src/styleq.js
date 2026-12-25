@@ -20,10 +20,13 @@ import type {
 } from '../styleq.js.flow';
 
 // The result of merging a sequence of compiled styles, from last to first.
-// `next` holds the results for the styles that can come before them.
+// `first` is the result for the first style seen before them, `firstStyle`.
+// `next` holds the results for the other ones.
 type CacheNode = {
   +className: string,
   +debugString: string,
+  firstStyle: EitherStyle | null,
+  first: CacheNode | null,
   next: WeakMap<EitherStyle, CacheNode> | null
 };
 
@@ -33,6 +36,9 @@ type Shape = Array<$FlowFixMe>;
 const root: CacheNode = {
   className: '',
   debugString: '',
+  // Never set here, so that styles used only once can be garbage collected
+  firstStyle: null,
+  first: null,
   next: new WeakMap()
 };
 
@@ -155,7 +161,11 @@ function createStyleq(options?: StyleqOptions): Styleq {
 
       const compiledKeyValue = style.$$css;
       if (compiledKeyValue != null) {
-        const cached = node && node.next && node.next.get(style);
+        const cached =
+          node &&
+          (node.firstStyle === style
+            ? node.first
+            : node.next && node.next.get(style));
         if (cached) {
           node = cached;
           if (hits) {
@@ -220,9 +230,20 @@ function createStyleq(options?: StyleqOptions): Styleq {
 
       if (node) {
         const parent = node;
-        parent.next = parent.next || new WeakMap();
-        node = { className, debugString, next: null };
-        parent.next.set(style, node);
+        node = {
+          className,
+          debugString,
+          firstStyle: null,
+          first: null,
+          next: null
+        };
+        if (parent !== root && parent.first === null) {
+          parent.firstStyle = style;
+          parent.first = node;
+        } else {
+          parent.next = parent.next || new WeakMap();
+          parent.next.set(style, node);
+        }
         // If the last style is new, cache only that style. This keeps one-off
         // calls cheap.
         if (parent === root) {
