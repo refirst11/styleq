@@ -45,8 +45,7 @@ let generation = 0;
 // Counts down the styles read without a shape until the next one is saved. The
 // period is a prime number. Otherwise calls that read a fixed number of styles
 // could save the same position each time and never reach the others.
-const SAVE_PERIOD = 61;
-let readsUntilSave = SAVE_PERIOD;
+let readsUntilSave = 61;
 
 // Merges take this array and put it back when done. If a merge starts inside
 // another one, for example from a getter, it finds null and uses a new array.
@@ -71,33 +70,55 @@ function mark(marks: Array<number>, id: number, current: number): boolean {
   return true;
 }
 
-// Reading a style's properties is slow, so remember them.
-function shapeOf(style: EitherStyle): Shape {
-  let shape = shapes.get(style);
-  if (shape === undefined) {
-    shape = [] as Shape;
-    for (const prop in style) {
-      const value = style[prop];
-      if (prop !== '$$css' && (typeof value === 'string' || value === null)) {
-        shape.push(idFor(prop), value);
+// Marks the properties of a compiled style, and returns the class names of those
+// that the merge had not seen. Reading a style's properties is slow, so they are
+// remembered for a style that was found in the cache, and for some of the others
+// if `isDynamic`.
+function readStyle(
+  style: $FlowFixMe,
+  marks: Array<number>,
+  current: number,
+  isDynamic: boolean,
+  isHit: boolean
+): string {
+  let chunk = '';
+  let shape = isDynamic || isHit ? shapes.get(style) : undefined;
+  if (shape) {
+    for (let i = 0; i < shape.length; i += 2) {
+      const value = shape[i + 1];
+      if (mark(marks, shape[i], current) && value !== null) {
+        chunk += chunk ? ' ' + value : value;
       }
     }
+    return chunk;
+  }
+  // Saving a shape is slow and wasted on an object that is never used again.
+  // Saving only a few still reaches the styles that are reused.
+  if (isHit || (isDynamic && --readsUntilSave === 0)) {
+    readsUntilSave = 61;
+    shape = [] as Shape;
     shapes.set(style, shape);
   }
-  return shape;
-}
-
-function markStyles(
-  marks: Array<number>,
-  styles: Array<EitherStyle>,
-  current: number
-): void {
-  for (let i = 0; i < styles.length; i++) {
-    const shape = shapeOf(styles[i]);
-    for (let j = 0; j < shape.length; j += 2) {
-      mark(marks, shape[j], current);
+  for (const prop in style) {
+    const value = style[prop];
+    if (prop === '$$css') {
+      continue;
+    }
+    if (typeof value === 'string' || value === null) {
+      const id = idFor(prop);
+      if (shape) {
+        shape.push(id, value);
+      }
+      if (mark(marks, id, current) && value !== null) {
+        chunk += chunk ? ' ' + value : value;
+      }
+    } else if (!isHit) {
+      console.error(
+        `styleq: ${prop} typeof ${String(value)} is not "string" or "null".`
+      );
     }
   }
+  return chunk;
 }
 
 function createStyleq(options?: StyleqOptions): Styleq {
@@ -159,7 +180,9 @@ function createStyleq(options?: StyleqOptions): Styleq {
       const seen = marks;
       // Mark the properties of cached styles only once they are needed
       if (hits) {
-        markStyles(seen, hits, current);
+        for (let i = 0; i < hits.length; i++) {
+          readStyle(hits[i], seen, current, false, true);
+        }
         hits = null;
       }
 
@@ -185,46 +208,7 @@ function createStyleq(options?: StyleqOptions): Styleq {
       }
 
       // ----- STATIC: Process compiled style object -----
-      let chunk = '';
-      const shape = isDynamic ? shapes.get(style) : undefined;
-      if (shape) {
-        for (let i = 0; i < shape.length; i += 2) {
-          const value = shape[i + 1];
-          if (mark(seen, shape[i], current) && value !== null) {
-            chunk += chunk ? ' ' + value : value;
-          }
-        }
-      } else {
-        // Saving a shape is slow and wasted on an object that is never used
-        // again. Saving only a few still reaches the styles that are reused.
-        let saved: Shape | null = null;
-        if (isDynamic && --readsUntilSave === 0) {
-          readsUntilSave = SAVE_PERIOD;
-          saved = [];
-        }
-        for (const prop in style) {
-          const value = style[prop];
-          if (prop === '$$css') {
-            continue;
-          }
-          if (typeof value === 'string' || value === null) {
-            const id = idFor(prop);
-            if (saved) {
-              saved.push(id, value);
-            }
-            if (mark(seen, id, current) && value !== null) {
-              chunk += chunk ? ' ' + value : value;
-            }
-          } else {
-            console.error(
-              `styleq: ${prop} typeof ${String(value)} is not "string" or "null".`
-            );
-          }
-        }
-        if (saved) {
-          shapes.set(style, saved);
-        }
-      }
+      const chunk = readStyle(style, seen, current, isDynamic, false);
       if (chunk) {
         className = className ? chunk + ' ' + className : chunk;
       }

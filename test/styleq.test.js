@@ -283,6 +283,16 @@ describe('styleq()', () => {
     }
   });
 
+  test('ignores invalid values however often a style is reused', () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const invalid = { $$css: true, a: 'a', b: 1 };
+    for (let i = 0; i < 200; i++) {
+      expect(styleq(invalid, { c: 1 })).toEqual(['a', { c: 1 }, '']);
+    }
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
+  });
+
   test('supports generating debug strings', () => {
     const a = { $$css: 'path/to/a:1', a: 'aaa' };
     const b = { $$css: 'path/to/b:2', b: 'bbb' };
