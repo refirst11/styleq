@@ -10,13 +10,19 @@ This is a fork of `necolas/styleq`, used to try improvements to its speed and si
 
 ## Improvement loop
 
-Try one idea at a time:
+Try one idea at a time. Most ideas fail, so spend little time measuring until one looks good:
 
-1. Run `npm run flow`, `npm run prettier:report`, `npm run lint:report` and `npm run jest`.
-2. Run `npm run benchmark:perf` and `npm run benchmark:size` before and after the change, on the same machine with nothing else running.
-3. Keep the change only if it is better by more than the measured noise, and no other case gets worse by more than the noise. Otherwise drop it and note the numbers.
-4. Push the work branch and comment `@claude review see PR at <hash>` with the latest commit hash.
+1. **Screen.** Compare the idea with the last kept version only: `node logs/loop/ab3.js 3 base <name>`, about 40 seconds. Drop it at once if the case it targets is less than 5% faster, or if any case is more than 10% slower. Note the numbers and go to the next idea.
+2. **Check.** Run `npm run flow`, `npm run prettier:report`, `npm run lint:report` and `npm run jest`.
+3. **Confirm.** Only for an idea that passed the screen: `node logs/loop/ab3.js 6 main base <name>`, about 2 minutes, and `npm run benchmark:size`. Keep it only if the gain holds beyond the noise and no other case gets worse by more than the noise.
+4. Commit it, push the work branch and comment `@claude review see PR at <hash>` with the latest commit hash.
 5. Check each finding against the code. Fix it, or answer with the reason or the measurement. Repeat until the review has no findings left, including minor and optional ones.
+
+In `logs/loop/`, `main` is the upstream build and `base` is the last kept version. Replace `base` after keeping an idea. Don't run anything else while measuring.
+
+An idea that only makes the code smaller skips the 5% rule. It needs a smaller `benchmark:size` and no case slower than the noise.
+
+Run the full `npm run benchmark:perf` once, at the end, before the hand-over.
 
 Stop when several ideas in a row bring no improvement.
 
