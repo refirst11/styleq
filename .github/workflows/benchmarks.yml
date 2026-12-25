@@ -71,6 +71,8 @@ jobs:
         git checkout -f ${{ github.event.pull_request.base.sha }}
         npm install --ignore-scripts --loglevel error
         npm run build
+        # Measure the base with the cases of the patch, so that new cases have a base result
+        git checkout ${{ github.event.pull_request.head.sha }} -- benchmark
         if npm run benchmark:perf -- -o ${{ env.BASE_JSON }}; then
           echo "Ran successfully on base branch"
         else
