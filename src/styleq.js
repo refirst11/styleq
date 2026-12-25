@@ -103,7 +103,6 @@ function readStyle(
   if (isHit || (isDynamic && --readsUntilSave === 0)) {
     readsUntilSave = 61;
     shape = [] as Shape;
-    shapes.set(style, shape);
   }
   for (const prop in style) {
     const value = style[prop];
@@ -123,6 +122,10 @@ function readStyle(
         `styleq: ${prop} typeof ${String(value)} is not "string" or "null".`
       );
     }
+  }
+  // Only now, since a getter can throw or start another merge
+  if (shape) {
+    shapes.set(style, shape);
   }
   return chunk;
 }

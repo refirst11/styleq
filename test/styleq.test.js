@@ -293,6 +293,25 @@ describe('styleq()', () => {
     error.mockRestore();
   });
 
+  test('reads a style again after one of its getters throws', () => {
+    let fail = true;
+    const style = {
+      $$css: true,
+      a: 'a',
+      get b() {
+        if (fail) {
+          throw new Error('fail');
+        }
+        return 'b';
+      }
+    };
+    for (let i = 0; i < 200; i++) {
+      expect(() => styleq(style, { c: 1 })).toThrow('fail');
+    }
+    fail = false;
+    expect(styleq(style, { c: 1 })).toEqual(['a b', { c: 1 }, '']);
+  });
+
   test('supports generating debug strings', () => {
     const a = { $$css: 'path/to/a:1', a: 'aaa' };
     const b = { $$css: 'path/to/b:2', b: 'bbb' };
