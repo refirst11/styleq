@@ -1,5 +1,4 @@
 /**
- * Copyright (c) Meta Platforms, Inc. and affiliates.
  * Copyright (c) Nicolas Gallagher
  *
  * This source code is licensed under the MIT license found in the
