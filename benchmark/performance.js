@@ -433,6 +433,12 @@ test('compiled (8) with inline style (new object)', () => {
   styleq({ ...mixedStyleFixture8 }, { width: '10px' });
 });
 
+const reusedStyleFixture = { ...mixedStyleFixture8 };
+
+test('compiled (reused + new object) with inline style', () => {
+  styleq(reusedStyleFixture, { ...mixedStyleFixture2 }, { width: '10px' });
+});
+
 suite.run();
 
 /**

@@ -42,8 +42,11 @@ const shapes: WeakMap<EitherStyle, Shape> = new WeakMap();
 // seen with its own number, so checking a property is one array read.
 const ids: Map<string, number> = new Map();
 let generation = 0;
-// Counts the styles read without a shape
-let reads = 0;
+// Counts down the styles read without a shape until the next one is saved. The
+// period is a prime number. Otherwise calls that read a fixed number of styles
+// could save the same position each time and never reach the others.
+const SAVE_PERIOD = 61;
+let readsUntilSave = SAVE_PERIOD;
 
 // Merges take this array and put it back when done. If a merge starts inside
 // another one, for example from a getter, it finds null and uses a new array.
@@ -193,9 +196,12 @@ function createStyleq(options?: StyleqOptions): Styleq {
         }
       } else {
         // Saving a shape is slow and wasted on an object that is never used
-        // again. Saving one in 64 still reaches the styles that are reused.
-        const saved: Shape | null =
-          isDynamic && (++reads & 63) === 0 ? [] : null;
+        // again. Saving only a few still reaches the styles that are reused.
+        let saved: Shape | null = null;
+        if (isDynamic && --readsUntilSave === 0) {
+          readsUntilSave = SAVE_PERIOD;
+          saved = [];
+        }
         for (const prop in style) {
           const value = style[prop];
           if (prop === '$$css') {
