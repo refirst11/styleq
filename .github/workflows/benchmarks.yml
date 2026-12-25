@@ -25,6 +25,8 @@ jobs:
         git checkout -f ${{ github.event.pull_request.base.sha }}
         npm install --ignore-scripts --loglevel error
         npm run build
+        # Measure the base with the script of the patch, so that new sizes have a base result
+        git checkout ${{ github.event.pull_request.head.sha }} -- benchmark
         if npm run benchmark:size -- -o ${{ env.BASE_JSON }}; then
           echo "Ran successfully on base branch"
         else
@@ -48,12 +50,12 @@ jobs:
       uses: edumserrano/find-create-or-update-comment@v3
       with:
         issue-number: ${{ github.event.pull_request.number }}
-        body-includes: '<!-- workflow-benchmarks-size-data -->'
+        body-includes: '<!-- workflow-benchmarks-size-data ${{ github.event.pull_request.head.sha }} -->'
         comment-author: 'github-actions[bot]'
         body: |
-          <!-- workflow-benchmarks-size-data -->
-          ### workflow: benchmarks/size
-          Comparison of minified (terser) and compressed (brotli) size results, measured in bytes. Smaller is better.
+          <!-- workflow-benchmarks-size-data ${{ github.event.pull_request.head.sha }} -->
+          ### workflow: benchmarks/size at ${{ github.event.pull_request.head.sha }}
+          Comparison of compressed (brotli), minified (terser) and raw (built file) size results, measured in bytes. Smaller is better.
           ${{ steps.collect.outputs.table }}
         edit-mode: replace
 
@@ -75,6 +77,8 @@ jobs:
         git checkout -f ${{ github.event.pull_request.base.sha }}
         npm install --ignore-scripts --loglevel error
         npm run build
+        # Measure the base with the cases of the patch, so that new cases have a base result
+        git checkout ${{ github.event.pull_request.head.sha }} -- benchmark
         if npm run benchmark:perf -- -o ${{ env.BASE_JSON }}; then
           echo "Ran successfully on base branch"
         else
@@ -98,11 +102,11 @@ jobs:
       uses: edumserrano/find-create-or-update-comment@v3
       with:
         issue-number: ${{ github.event.pull_request.number }}
-        body-includes: '<!-- workflow-benchmarks-perf-data -->'
+        body-includes: '<!-- workflow-benchmarks-perf-data ${{ github.event.pull_request.head.sha }} -->'
         comment-author: 'github-actions[bot]'
         body: |
-          <!-- workflow-benchmarks-perf-data -->
-          ### workflow: benchmarks/perf
+          <!-- workflow-benchmarks-perf-data ${{ github.event.pull_request.head.sha }} -->
+          ### workflow: benchmarks/perf at ${{ github.event.pull_request.head.sha }}
           Comparison of performance test results, measured in operations per second. Larger is better.
           ${{ steps.collect.outputs.table }}
         edit-mode: replace

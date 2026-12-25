@@ -29,19 +29,21 @@ console.log('Running benchmark-size, please wait...');
 
 const sizes = files.map((file) => {
   const code = fs.readFileSync(file, 'utf8');
+  const raw = Buffer.byteLength(code, 'utf8');
   const result = minify_sync(code).code;
   const minified = Buffer.byteLength(result, 'utf8');
   const compressed = brotliSizePkg.sync(result);
-  return { file, compressed, minified };
+  return { file, compressed, minified, raw };
 });
 
 const aggregatedResults = {};
 sizes.forEach((entry) => {
-  const { file, minified, compressed } = entry;
+  const { file, minified, compressed, raw } = entry;
   const filename = file.split('dist/')[1];
   aggregatedResults[filename] = {
     compressed,
-    minified
+    minified,
+    raw
   };
 });
 
