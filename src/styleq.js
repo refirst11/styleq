@@ -49,6 +49,10 @@ const shapes: WeakMap<EitherStyle, Shape> = new WeakMap();
 // seen with its own number, so checking a property is one array read.
 const ids: Map<string, number> = new Map();
 let generation = 0;
+// Counts down the styles read without a shape until the next one is saved. The
+// period is a prime number. Otherwise calls that read a fixed number of styles
+// could save the same position each time and never reach the others.
+let readsUntilSave = 61;
 
 // Merges take this array and put it back when done. If a merge starts inside
 // another one, for example from a getter, it finds null and uses a new array.
@@ -95,9 +99,10 @@ function readStyle(
     }
     return chunk;
   }
-  // Saving a shape is slow and wasted on an object that is never used again. One
-  // merge in 61 saves the styles it reads, which still reaches the reused ones.
-  if (isHit || (isDynamic && current % 61 === 0)) {
+  // Saving a shape is slow and wasted on an object that is never used again.
+  // Saving only a few still reaches the styles that are reused.
+  if (isHit || (isDynamic && --readsUntilSave === 0)) {
+    readsUntilSave = 61;
     shape = [] as Shape;
   }
   for (const prop in style) {
