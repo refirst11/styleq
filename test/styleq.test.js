@@ -312,6 +312,22 @@ describe('styleq()', () => {
     expect(styleq(style, { c: 1 })).toEqual(['a b', { c: 1 }, '']);
   });
 
+  test('caches several styles before the same style', () => {
+    const last = { $$css: 'last', a: 'a-last', b: 'b-last' };
+    const others = ['x', 'y', 'z'].map((name) => ({
+      $$css: name,
+      a: `a-${name}`,
+      c: `c-${name}`
+    }));
+    for (let i = 0; i < 5; i++) {
+      others.forEach((other) => {
+        const result = styleq(other, last);
+        expect(result).toEqual(styleqNoCache(other, last));
+        expect(result[0]).toBe(`c-${other.$$css} a-last b-last`);
+      });
+    }
+  });
+
   test('supports generating debug strings', () => {
     const a = { $$css: 'path/to/a:1', a: 'aaa' };
     const b = { $$css: 'path/to/b:2', b: 'bbb' };

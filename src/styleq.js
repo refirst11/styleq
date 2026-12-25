@@ -21,6 +21,7 @@ import type {
 
 // The result of merging a sequence of compiled styles, from last to first.
 // `first` is the result for the first style seen before them, `firstStyle`.
+// Both are kept in memory as long as the node.
 // `next` holds the results for the other ones.
 type CacheNode = {
   +className: string,
