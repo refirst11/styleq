@@ -4,6 +4,8 @@ This is a fork of `necolas/styleq`, used to try improvements to its speed and si
 
 - `faster-merge` is the branch of the open upstream PR necolas/styleq#26. Never push to it without the owner's explicit yes.
 - Do the work on a separate branch made from `faster-merge`, and open its PR inside this fork with `faster-merge` as the base.
+- Nothing goes to `necolas/styleq` during the loop: no push, PR, comment, or mention of its PRs and issues in commits, PRs or comments. Only the finished work goes there, at the end, when the owner says so.
+- Pass `--repo refirst11/styleq` to every `gh pr` command. In a fork, `gh pr create` targets the upstream repository by default.
 - `AGENTS.md` and `.github/workflows/claude.yml` stay on this fork's `main`. Keep them out of work branches.
 
 ## Improvement loop
