@@ -350,6 +350,7 @@ describe('styleq()', () => {
       );
       for (let i = 0; i < 6000; i++) {
         if (i === 5000) {
+          // Ignore the reads made before the styles were saved
           reads.fill(0);
         }
         getCall(freshStyleq, styles);
