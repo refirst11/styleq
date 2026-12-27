@@ -328,6 +328,52 @@ describe('styleq()', () => {
     }
   });
 
+  describe('styles reused next to an inline style', () => {
+    // Counts the styles whose properties are still read after many calls
+    function countSlowStyles(size, getCall) {
+      let freshStyleq;
+      jest.isolateModules(() => {
+        freshStyleq = require('../src/styleq').styleq;
+      });
+      const reads = new Array(size).fill(0);
+      const styles = reads.map(
+        (_, i) =>
+          new Proxy(
+            { $$css: true, ['prop' + i]: 'class' + i },
+            {
+              ownKeys(target) {
+                reads[i]++;
+                return Reflect.ownKeys(target);
+              }
+            }
+          )
+      );
+      for (let i = 0; i < 6000; i++) {
+        if (i === 5000) {
+          reads.fill(0);
+        }
+        getCall(freshStyleq, styles);
+      }
+      return reads.filter((count) => count > 0).length;
+    }
+
+    test('are remembered when every call has 61 styles', () => {
+      const slow = countSlowStyles(60, (merge, styles) => {
+        merge({ $$css: true, z: 'z' }, styles, { opacity: 1 });
+      });
+      expect(slow).toBe(0);
+    });
+
+    test('are remembered when every call ends in a new cached style', () => {
+      const slow = countSlowStyles(20, (merge, styles) => {
+        const last = { $$css: true, z: 'z' };
+        merge(last);
+        merge(styles, { opacity: 1 }, last);
+      });
+      expect(slow).toBe(0);
+    });
+  });
+
   test('supports generating debug strings', () => {
     const a = { $$css: 'path/to/a:1', a: 'aaa' };
     const b = { $$css: 'path/to/b:2', b: 'bbb' };

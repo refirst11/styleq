@@ -50,9 +50,11 @@ const shapes: WeakMap<EitherStyle, Shape> = new WeakMap();
 const ids: Map<string, number> = new Map();
 let generation = 0;
 // Counts down the styles read without a shape until the next one is saved. The
-// period is a prime number. Otherwise calls that read a fixed number of styles
-// could save the same position each time and never reach the others.
+// gap varies. Otherwise calls that read a fixed number of styles could save the
+// same position each time and never reach the others. `Math.random` can't be
+// used, since some frameworks don't allow it while prerendering.
 let readsUntilSave = 61;
+let seed = 1;
 
 // Merges take this array and put it back when done. If a merge starts inside
 // another one, for example from a getter, it finds null and uses a new array.
@@ -101,8 +103,11 @@ function readStyle(
   }
   // Saving a shape is slow and wasted on an object that is never used again.
   // Saving only a few still reaches the styles that are reused.
-  if (isHit || (isDynamic && --readsUntilSave === 0)) {
-    readsUntilSave = 61;
+  if (isHit) {
+    shape = [] as Shape;
+  } else if (isDynamic && --readsUntilSave === 0) {
+    seed = (seed * 16807) % 2147483647;
+    readsUntilSave = 32 + (seed % 64);
     shape = [] as Shape;
   }
   for (const prop in style) {
