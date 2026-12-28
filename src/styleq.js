@@ -49,12 +49,6 @@ const shapes: WeakMap<EitherStyle, Shape> = new WeakMap();
 // seen with its own number, so checking a property is one array read.
 const ids: Map<string, number> = new Map();
 let generation = 0;
-// Counts down the styles read without a shape until the next one is saved. The
-// gap varies. Otherwise calls that read a fixed number of styles could save the
-// same position each time and never reach the others. `Math.random` can't be
-// used, since some frameworks don't allow it while prerendering.
-let readsUntilSave = 61;
-let seed = 1;
 
 // Merges take this array and put it back when done. If a merge starts inside
 // another one, for example from a getter, it finds null and uses a new array.
@@ -79,10 +73,21 @@ function mark(marks: Array<number>, id: number, current: number): boolean {
   return true;
 }
 
+function saveShape(style: $FlowFixMe): void {
+  const shape = [] as Shape;
+  for (const prop in style) {
+    const value = style[prop];
+    if (prop !== '$$css' && (typeof value === 'string' || value === null)) {
+      shape.push(idFor(prop), value);
+    }
+  }
+  shapes.set(style, shape);
+}
+
 // Marks the properties of a compiled style, and returns the class names of those
 // that the merge had not seen. Reading a style's properties is slow, so they are
-// remembered for a style that was found in the cache, and for some of the others
-// if `isDynamic`.
+// remembered for a style that was found in the cache, and for the big ones if
+// `isDynamic`.
 function readStyle(
   style: $FlowFixMe,
   marks: Array<number>,
@@ -91,7 +96,7 @@ function readStyle(
   isHit: boolean
 ): string {
   let chunk = '';
-  let shape = isDynamic || isHit ? shapes.get(style) : undefined;
+  const shape = isDynamic || isHit ? shapes.get(style) : undefined;
   if (shape && isHit) {
     // The class names are already in the cached result
     for (let i = 0; i < shape.length; i += 2) {
@@ -108,26 +113,15 @@ function readStyle(
     }
     return chunk;
   }
-  // Saving a shape is slow and wasted on an object that is never used again.
-  // Saving only a few still reaches the styles that are reused.
-  if (isHit) {
-    shape = [] as Shape;
-  } else if (isDynamic && --readsUntilSave === 0) {
-    seed = (seed * 16807) % 2147483647;
-    readsUntilSave = 32 + (seed % 64);
-    shape = [] as Shape;
-  }
+  let count = 0;
   for (const prop in style) {
+    count++;
     const value = style[prop];
     if (prop === '$$css') {
       continue;
     }
     if (typeof value === 'string' || value === null) {
-      const id = idFor(prop);
-      if (shape) {
-        shape.push(id, value);
-      }
-      if (mark(marks, id, current) && value !== null) {
+      if (mark(marks, idFor(prop), current) && value !== null) {
         chunk += chunk ? ' ' + value : value;
       }
     } else if (!isHit) {
@@ -136,9 +130,9 @@ function readStyle(
       );
     }
   }
-  // Only now, since a getter can throw or start another merge
-  if (shape) {
-    shapes.set(style, shape);
+  // Styles made on every call are usually small, and saving them is wasted.
+  if (isHit || (isDynamic && count > 4)) {
+    saveShape(style);
   }
   return chunk;
 }

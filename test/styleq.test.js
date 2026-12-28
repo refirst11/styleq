@@ -328,51 +328,48 @@ describe('styleq()', () => {
     }
   });
 
-  describe('styles reused next to an inline style', () => {
-    // Counts the styles whose properties are still read after many calls
-    function countSlowStyles(size, getCall) {
-      let freshStyleq;
-      jest.isolateModules(() => {
-        freshStyleq = require('../src/styleq').styleq;
-      });
-      const reads = new Array(size).fill(0);
-      const styles = reads.map(
-        (_, i) =>
-          new Proxy(
-            { $$css: true, ['prop' + i]: 'class' + i },
-            {
-              ownKeys(target) {
-                reads[i]++;
-                return Reflect.ownKeys(target);
-              }
-            }
-          )
-      );
-      for (let i = 0; i < 6000; i++) {
-        if (i === 5000) {
-          // Ignore the reads made before the styles were saved
-          reads.fill(0);
+  test('remembers styles with four or more properties next to an inline style', () => {
+    // Counts how often the properties are read by the last call
+    const countReads = (style, getArgs) => {
+      let reads = 0;
+      const counted = new Proxy(style, {
+        ownKeys(target) {
+          reads++;
+          return Reflect.ownKeys(target);
         }
-        getCall(freshStyleq, styles);
+      });
+      styleq(...getArgs(counted));
+      reads = 0;
+      styleq(...getArgs(counted));
+      return reads;
+    };
+    const inlineLast = (style) => [style, { opacity: 1 }];
+    const three = { $$css: true, a: 'a', b: 'b', c: 'c' };
+    const four = { ...three, d: 'd' };
+    expect(countReads(three, inlineLast)).toBe(1);
+    expect(countReads(four, inlineLast)).toBe(0);
+  });
+
+  test('remembers small styles that were found in the cache', () => {
+    let reads = 0;
+    const style = new Proxy(
+      { $$css: true, a: 'a' },
+      {
+        ownKeys(target) {
+          reads++;
+          return Reflect.ownKeys(target);
+        }
       }
-      return reads.filter((count) => count > 0).length;
-    }
-
-    test('are remembered when every call has 61 styles', () => {
-      const slow = countSlowStyles(60, (merge, styles) => {
-        merge({ $$css: true, z: 'z' }, styles, { opacity: 1 });
-      });
-      expect(slow).toBe(0);
-    });
-
-    test('are remembered when every call ends in a new cached style', () => {
-      const slow = countSlowStyles(20, (merge, styles) => {
-        const last = { $$css: true, z: 'z' };
-        merge(last);
-        merge(styles, { opacity: 1 }, last);
-      });
-      expect(slow).toBe(0);
-    });
+    );
+    styleq(style);
+    styleq({ opacity: 1 }, style);
+    reads = 0;
+    expect(styleq({ a: 1, opacity: 1 }, style)).toEqual([
+      'a',
+      { opacity: 1 },
+      ''
+    ]);
+    expect(reads).toBe(0);
   });
 
   test('supports generating debug strings', () => {
