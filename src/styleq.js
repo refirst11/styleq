@@ -86,36 +86,23 @@ function saveShape(style: $FlowFixMe): void {
 
 // Marks the properties of a compiled style, and returns the class names of those
 // that the merge had not seen. Reading a style's properties is slow, so they are
-// remembered for a style that was found in the cache, and for the big ones if
-// `isDynamic`.
+// remembered for a style that was found in the cache.
 function readStyle(
   style: $FlowFixMe,
   marks: Array<number>,
   current: number,
-  isDynamic: boolean,
   isHit: boolean
 ): string {
   let chunk = '';
-  const shape = isDynamic || isHit ? shapes.get(style) : undefined;
-  if (shape && isHit) {
+  const shape = isHit ? shapes.get(style) : undefined;
+  if (shape) {
     // The class names are already in the cached result
     for (let i = 0; i < shape.length; i += 2) {
       marks[shape[i]] = current;
     }
     return chunk;
   }
-  if (shape) {
-    for (let i = 0; i < shape.length; i += 2) {
-      const value = shape[i + 1];
-      if (mark(marks, shape[i], current) && value !== null) {
-        chunk += chunk ? ' ' + value : value;
-      }
-    }
-    return chunk;
-  }
-  let count = 0;
   for (const prop in style) {
-    count++;
     const value = style[prop];
     if (prop === '$$css') {
       continue;
@@ -130,8 +117,7 @@ function readStyle(
       );
     }
   }
-  // Styles made on every call are usually small, and saving them is wasted.
-  if (isHit || (isDynamic && count > 4)) {
+  if (isHit) {
     saveShape(style);
   }
   return chunk;
@@ -150,7 +136,6 @@ function createStyleq(options?: StyleqOptions): Styleq {
     let hits: Array<EitherStyle> | null = null;
     let marks: Array<number> | null = null;
     let current = 0;
-    let isDynamic = false;
 
     // Iterate over styles from last to first
     while (styles.length > 0) {
@@ -201,7 +186,7 @@ function createStyleq(options?: StyleqOptions): Styleq {
       // Mark the properties of cached styles only once they are needed
       if (hits) {
         for (let i = 0; i < hits.length; i++) {
-          readStyle(hits[i], seen, current, false, true);
+          readStyle(hits[i], seen, current, true);
         }
         hits = null;
       }
@@ -214,7 +199,6 @@ function createStyleq(options?: StyleqOptions): Styleq {
           if (value !== undefined && mark(seen, idFor(prop), current)) {
             // Results can't be reused after this
             node = null;
-            isDynamic = disableCache !== true;
             if (value !== null) {
               subStyle = subStyle || {};
               subStyle[prop] = value;
@@ -228,7 +212,7 @@ function createStyleq(options?: StyleqOptions): Styleq {
       }
 
       // ----- STATIC: Process compiled style object -----
-      const chunk = readStyle(style, seen, current, isDynamic, false);
+      const chunk = readStyle(style, seen, current, false);
       if (chunk) {
         className = className ? chunk + ' ' + className : chunk;
       }

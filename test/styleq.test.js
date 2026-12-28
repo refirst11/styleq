@@ -328,29 +328,7 @@ describe('styleq()', () => {
     }
   });
 
-  test('remembers styles with four or more properties next to an inline style', () => {
-    // Counts how often the properties are read by the last call
-    const countReads = (style, getArgs) => {
-      let reads = 0;
-      const counted = new Proxy(style, {
-        ownKeys(target) {
-          reads++;
-          return Reflect.ownKeys(target);
-        }
-      });
-      styleq(...getArgs(counted));
-      reads = 0;
-      styleq(...getArgs(counted));
-      return reads;
-    };
-    const inlineLast = (style) => [style, { opacity: 1 }];
-    const three = { $$css: true, a: 'a', b: 'b', c: 'c' };
-    const four = { ...three, d: 'd' };
-    expect(countReads(three, inlineLast)).toBe(1);
-    expect(countReads(four, inlineLast)).toBe(0);
-  });
-
-  test('remembers small styles that were found in the cache', () => {
+  test('remembers styles that were found in the cache', () => {
     let reads = 0;
     const style = new Proxy(
       { $$css: true, a: 'a' },
