@@ -92,6 +92,13 @@ function readStyle(
 ): string {
   let chunk = '';
   let shape = isDynamic || isHit ? shapes.get(style) : undefined;
+  if (shape && isHit) {
+    // The class names are already in the cached result
+    for (let i = 0; i < shape.length; i += 2) {
+      marks[shape[i]] = current;
+    }
+    return chunk;
+  }
   if (shape) {
     for (let i = 0; i < shape.length; i += 2) {
       const value = shape[i + 1];
