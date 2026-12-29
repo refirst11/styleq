@@ -10,57 +10,119 @@
 'use strict';
 
 import type {
+  EitherStyle,
   IStyleq,
+  InlineStyle,
   Styleq,
   StyleqOptions,
-  CompiledStyle,
-  InlineStyle,
+  StyleqResult,
   Styles
 } from '../styleq.js.flow';
 
-type Cache = WeakMap<
-  CompiledStyle,
-  [
-    // className
-    string,
-    // style
-    $ReadOnlyArray<string>,
-    // debug string
-    string,
-    Cache
-  ]
->;
+// The result of merging a sequence of styles, from last to first. The next
+// compiled style, or the name of the next inline property, leads to the next
+// result. The values of inline styles have no effect on class names, so they
+// aren't part of the sequence.
+type CacheNode = {
+  className: string,
+  debugString: string,
+  // The properties that this step added to those of `parent`
+  props: Array<string>,
+  +parent: CacheNode | null,
+  compiled: WeakMap<EitherStyle, CacheNode> | null,
+  inline: Map<string, CacheNode> | null
+};
 
-const cache: Cache = new WeakMap();
-const compiledKey: '$$css' = '$$css';
+function createNode(parent: CacheNode | null): CacheNode {
+  return {
+    className: parent !== null ? parent.className : '',
+    debugString: parent !== null ? parent.debugString : '',
+    props: [],
+    parent,
+    compiled: null,
+    inline: null
+  };
+}
+
+const hasOwn = (Object.prototype as $FlowFixMe).hasOwnProperty;
+
+let root = createNode(null);
+// Start again when this many inline properties are cached, so that generated
+// names do not add up.
+const maxInlineNodes = 10000;
+let inlineNodes = 0;
+
+// Whether the property is defined by any of the styles that led to the node
+function isDefined(node: CacheNode, prop: string): boolean {
+  let current: CacheNode | null = node;
+  while (current !== null) {
+    const props = current.props;
+    for (let i = 0; i < props.length; i++) {
+      if (props[i] === prop) {
+        return true;
+      }
+    }
+    current = current.parent;
+  }
+  return false;
+}
+
+// The inline styles that were skipped by the last call to `find`
+let skippedStyle: InlineStyle | null = null;
+
+// Finds the result of compiled styles if the sequence is cached. Inline styles
+// can be skipped if they don't affect the result.
+function find(
+  styles: $FlowFixMe,
+  from: CacheNode,
+  skipInline: boolean
+): CacheNode | void {
+  let node: CacheNode | void = from;
+  for (let i = styles.length - 1; node !== undefined && i >= 0; i--) {
+    const style = styles[i];
+    if (Array.isArray(style)) {
+      node = find(style, node, skipInline);
+    } else if (style != null && style !== false) {
+      const next: CacheNode | void =
+        node.compiled !== null ? node.compiled.get(style) : undefined;
+      if (next !== undefined) {
+        node = next;
+      } else if (skipInline && style.$$css == null) {
+        skippedStyle = Object.assign({} as $FlowFixMe, style, skippedStyle);
+      } else {
+        return undefined;
+      }
+    }
+  }
+  return node;
+}
 
 function createStyleq(options?: StyleqOptions): Styleq {
-  let disableCache;
-  let disableMix;
-  let transform;
+  const { disableCache, disableMix, transform } = options || {};
+  const isCached = disableCache !== true;
 
-  if (options != null) {
-    disableCache = options.disableCache === true;
-    disableMix = options.disableMix === true;
-    transform = options.transform;
-  }
-
-  return function styleq() {
-    // Keep track of property commits to the className
-    const definedProperties: Array<string> = [];
-    // The className and inline style to build up
-    let className = '';
-    let inlineStyle: null | InlineStyle = null;
-    // The debug string to build up
-    let debugString = '';
-    // The current position in the cache graph
-    let nextCache = disableCache ? null : cache;
-
-    // This way of creating an array from arguments is fastest
-    const styles: Array<Styles> = new Array(arguments.length);
-    for (let i = 0; i < arguments.length; i++) {
-      styles[i] = arguments[i];
+  return function styleq(...styles: Array<Styles>): StyleqResult {
+    if (isCached && transform == null) {
+      skippedStyle = null;
+      const found = find(styles, root, disableMix === true);
+      if (found !== undefined) {
+        return [found.className, skippedStyle, found.debugString];
+      }
     }
+    // The result of the styles processed so far
+    // Not created by `createNode`, as engines can allocate all of the objects from
+    // one place as long-lived when the cached ones are. That's slow for this one.
+    let node: CacheNode = isCached
+      ? root
+      : {
+          className: '',
+          debugString: '',
+          props: [],
+          parent: null,
+          compiled: null,
+          inline: null
+        };
+    let inlineStyle: null | InlineStyle = null;
 
     // Iterate over styles from last to first
     while (styles.length > 0) {
@@ -78,76 +140,51 @@ function createStyleq(options?: StyleqOptions): Styleq {
       }
 
       // Process an individual style object
-      const style =
+      const style: $FlowFixMe =
         transform != null ? transform(possibleStyle) : possibleStyle;
+      const compiledKeyValue = style.$$css;
 
-      if (style.$$css != null) {
-        // Build up the class names defined by this object
-        let classNameChunk = '';
-
+      // ----- STATIC: Process compiled style object -----
+      if (compiledKeyValue != null) {
         // Check the cache to see if we've already done this work
-        if (nextCache != null && nextCache.has(style)) {
-          // Cache: read
-          const cacheEntry = nextCache.get(style);
-          if (cacheEntry != null) {
-            classNameChunk = cacheEntry[0];
-            debugString = cacheEntry[2];
-            // $FlowIgnore
-            definedProperties.push.apply(definedProperties, cacheEntry[1]);
-            nextCache = cacheEntry[3];
-          }
+        const cached =
+          node.compiled !== null ? node.compiled.get(style) : undefined;
+        if (cached !== undefined) {
+          node = cached;
+          continue;
         }
-        // Update the chunks with data from this object
-        else {
-          // The properties defined by this object
-          const definedPropertiesChunk = [];
-          for (const prop in style) {
-            const value = style[prop];
-            if (prop === compiledKey) {
-              // Updating the debug string only happens once for each style in
-              // the stack.
-              const compiledKeyValue = style[prop];
-              if (compiledKeyValue !== true) {
-                debugString = debugString
-                  ? compiledKeyValue + '; ' + debugString
-                  : compiledKeyValue;
+
+        const nextNode = isCached ? createNode(node) : node;
+        // The class names defined by this object
+        let classNameChunk = '';
+        // The properties defined by this object
+        const props: Array<string> = isCached ? [] : node.props;
+        let isValid = true;
+
+        for (const prop in style) {
+          if (prop === '$$css') {
+            continue;
+          }
+          const value = style[prop];
+          // Each property value is used as an HTML class name
+          // { 'debug.string': 'debug.string', opacity: 's-jskmnoqp' }
+          if (typeof value === 'string' || value === null) {
+            // Only add to chunks if this property hasn't already been seen
+            if (!isDefined(node, prop)) {
+              props.push(prop);
+              if (value !== null) {
+                classNameChunk += classNameChunk ? ' ' + value : value;
               }
-              continue;
-            }
-            // Each property value is used as an HTML class name
-            // { 'debug.string': 'debug.string', opacity: 's-jskmnoqp' }
-            if (typeof value === 'string' || value === null) {
-              // Only add to chunks if this property hasn't already been seen
-              if (!definedProperties.includes(prop)) {
-                definedProperties.push(prop);
-                if (nextCache != null) {
-                  definedPropertiesChunk.push(prop);
-                }
-                if (typeof value === 'string') {
-                  classNameChunk += classNameChunk ? ' ' + value : value;
-                }
-              }
-            }
-            // If we encounter a value that isn't a string or `null`
-            else {
-              console.error(
-                `styleq: ${prop} typeof ${String(
-                  value
-                )} is not "string" or "null".`
-              );
             }
           }
-          // Cache: write
-          if (nextCache != null) {
-            // Create the next WeakMap for this sequence of styles
-            const weakMap: Cache = new WeakMap();
-            nextCache.set(style, [
-              classNameChunk,
-              definedPropertiesChunk,
-              debugString,
-              weakMap
-            ]);
-            nextCache = weakMap;
+          // If we encounter a value that isn't a string or `null`
+          else {
+            isValid = false;
+            console.error(
+              `styleq: ${prop} typeof ${String(
+                value
+              )} is not "string" or "null".`
+            );
           }
         }
 
@@ -155,53 +192,82 @@ function createStyleq(options?: StyleqOptions): Styleq {
         // object. Order of chunks matches passed order of styles from first to
         // last (which we iterate over in reverse).
         if (classNameChunk) {
-          className = className
-            ? classNameChunk + ' ' + className
+          nextNode.className = node.className
+            ? classNameChunk + ' ' + node.className
             : classNameChunk;
         }
+        if (compiledKeyValue !== true) {
+          nextNode.debugString = node.debugString
+            ? compiledKeyValue + '; ' + node.debugString
+            : compiledKeyValue;
+        }
+        if (isCached) {
+          // Copied to release the extra capacity of a growing array
+          nextNode.props = props.slice();
+          // Invalid values are reported every time when mixed with inline styles
+          if (isValid || inlineStyle === null || disableMix === true) {
+            node.compiled = node.compiled || new WeakMap();
+            node.compiled.set(style, nextNode);
+          }
+        }
+        node = nextNode;
       }
 
       // ----- DYNAMIC: Process inline style object -----
-      else {
-        if (disableMix) {
-          if (inlineStyle == null) {
-            inlineStyle = {};
+      else if (disableMix === true) {
+        inlineStyle = Object.assign({} as $FlowFixMe, style, inlineStyle);
+      } else {
+        // There is nothing to record if there are no more styles
+        const isLast = styles.length === 0;
+        let subStyle: null | { ...InlineStyle } = null;
+        for (const prop in style) {
+          const value = style[prop];
+          if (value === undefined) {
+            continue;
           }
-          inlineStyle = Object.assign(
-            {} as { ...InlineStyle },
-            style,
-            inlineStyle
-          );
-        } else {
-          let subStyle: null | { ...InlineStyle } = null;
-          for (const prop in style) {
-            const value = style[prop];
-            if (value !== undefined) {
-              if (!definedProperties.includes(prop)) {
-                if (value != null) {
-                  if (inlineStyle == null) {
-                    inlineStyle = {};
-                  }
-                  if (subStyle == null) {
-                    subStyle = {};
-                  }
-                  (subStyle as { ...InlineStyle })[prop] = value;
-                }
-                definedProperties.push(prop);
-                // Cache is unnecessary overhead if results can't be reused.
-                nextCache = null;
-              }
+          let nextNode =
+            isLast || node.inline === null ? undefined : node.inline.get(prop);
+          if (nextNode === undefined) {
+            // An overridden property is found faster in the inline style
+            if (
+              (inlineStyle !== null && hasOwn.call(inlineStyle, prop)) ||
+              isDefined(node, prop)
+            ) {
+              continue;
             }
+            if (!isLast) {
+              nextNode = isCached ? createNode(node) : node;
+              nextNode.props.push(prop);
+              if (isCached) {
+                node.inline = node.inline || new Map();
+                node.inline.set(prop, nextNode);
+                if (++inlineNodes > maxInlineNodes) {
+                  inlineNodes = 0;
+                  root = createNode(null);
+                }
+              }
+              node = nextNode;
+            }
+          } else {
+            node = nextNode;
           }
-          if (subStyle != null) {
-            inlineStyle = Object.assign(subStyle, inlineStyle);
+          if (value !== null) {
+            if (subStyle === null) {
+              subStyle = {};
+            }
+            (subStyle as { ...InlineStyle })[prop] = value;
           }
+        }
+        if (subStyle !== null) {
+          inlineStyle =
+            inlineStyle === null
+              ? subStyle
+              : Object.assign(subStyle, inlineStyle);
         }
       }
     }
 
-    const styleProps = [className, inlineStyle, debugString];
-    return styleProps;
+    return [node.className, inlineStyle, node.debugString];
   };
 }
 
