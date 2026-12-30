@@ -5,11 +5,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-'use strict';
-
 import v8 from 'v8';
 import vm from 'vm';
-import { styleq } from '../src/styleq';
+import { vi } from 'vitest';
+import { styleq } from '../src/styleq.js';
 
 const styleqNoCache = styleq.factory({ disableCache: true });
 const styleqNoMix = styleq.factory({ disableMix: true });
@@ -26,7 +25,7 @@ function stringifyInlineStyle(inlineStyle) {
 describe('styleq()', () => {
   describe('invalid values', () => {
     beforeAll(() => {
-      jest.spyOn(global.console, 'error').mockImplementation((msg) => {
+      vi.spyOn(global.console, 'error').mockImplementation((msg) => {
         throw new Error(msg);
       });
     });
@@ -308,7 +307,7 @@ describe('styleq()', () => {
     });
 
     test('invalid values are reported every time', () => {
-      const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
       const invalid = { $$css: true, x: 'x', y: 1 };
       for (let n = 0; n < 200; n++) {
         expect(styleq(invalid, { z: 1 })).toEqual(['x', { z: 1 }, '']);

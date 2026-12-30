@@ -5,4 +5,4 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-module.exports = require('./dist/styleq');
+export { styleq } from './dist/styleq.js';

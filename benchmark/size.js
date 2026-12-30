@@ -5,33 +5,27 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-'use strict';
-
-const brotliSizePkg = require('brotli-size');
-const fs = require('fs');
-const path = require('path');
-const yargs = require('yargs/yargs');
-const { hideBin } = require('yargs/helpers');
-const { minify_sync } = require('terser');
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+import { parseArgs } from 'util';
+import { brotliCompressSync } from 'zlib';
+import { minify_sync } from 'terser';
 
 // run.js --outfile filename.js
-const argv = yargs(hideBin(process.argv)).option('outfile', {
-  alias: 'o',
-  type: 'string',
-  description: 'Output file',
-  demandOption: false
-}).argv;
-const outfile = argv.outfile;
+const { values } = parseArgs({
+  options: { outfile: { type: 'string', short: 'o' } }
+});
+const outfile = values.outfile;
 
-const files = [path.join(__dirname, '../dist/styleq.js')];
+const files = [fileURLToPath(new URL('../dist/styleq.js', import.meta.url))];
 
 console.log('Running benchmark-size, please wait...');
 
 const sizes = files.map((file) => {
   const code = fs.readFileSync(file, 'utf8');
-  const result = minify_sync(code).code;
+  const result = minify_sync(code, { module: true }).code;
   const minified = Buffer.byteLength(result, 'utf8');
-  const compressed = brotliSizePkg.sync(result);
+  const compressed = brotliCompressSync(result).length;
   return { file, compressed, minified };
 });
 

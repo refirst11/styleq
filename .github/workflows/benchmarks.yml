@@ -1,6 +1,13 @@
 name: benchmarks
 
-on: [pull_request]
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/benchmarks.yml"
+      - "benchmark/**"
+      - "configs/babel.config.js"
+      - "src/**"
+      - "test/**"
 
 permissions:
   contents: read
@@ -10,12 +17,12 @@ jobs:
   size:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         fetch-depth: 50
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
-        node-version: '20.x'
+        node-version: '24.x'
     - name: 'Setup temporary files'
       run: |
         echo "BASE_JSON=$(mktemp)" >> $GITHUB_ENV
@@ -23,7 +30,7 @@ jobs:
     - name: 'Benchmark base'
       run: |
         git checkout -f ${{ github.event.pull_request.base.sha }}
-        npm install --ignore-scripts --loglevel error
+        npm ci --ignore-scripts --loglevel error
         npm run build
         if npm run benchmark:size -- -o ${{ env.BASE_JSON }}; then
           echo "Ran successfully on base branch"
@@ -34,7 +41,7 @@ jobs:
     - name: 'Benchmark patch'
       run: |
         git checkout -f ${{ github.event.pull_request.head.sha }}
-        npm install --ignore-scripts --loglevel error
+        npm ci --ignore-scripts --loglevel error
         npm run benchmark:size -- -o ${{ env.PATCH_JSON }}
         echo "Ran successfully on patch branch"
     - name: 'Collect results'
@@ -60,39 +67,29 @@ jobs:
   perf:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         fetch-depth: 50
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
-        node-version: '20.x'
-    - name: 'Setup temporary files'
-      run: |
-        echo "BASE_JSON=$(mktemp)" >> $GITHUB_ENV
-        echo "PATCH_JSON=$(mktemp)" >> $GITHUB_ENV
-    - name: 'Benchmark base'
+        node-version: '24.x'
+    - name: 'Build base'
       run: |
         git checkout -f ${{ github.event.pull_request.base.sha }}
-        npm install --ignore-scripts --loglevel error
+        npm ci --ignore-scripts --loglevel error
         npm run build
-        if npm run benchmark:perf -- -o ${{ env.BASE_JSON }}; then
-          echo "Ran successfully on base branch"
-        else
-          echo "{}" > ${{ env.BASE_JSON }}  # Empty JSON as default
-          echo "Benchmark script not found on base branch, using default values"
-        fi
-    - name: 'Benchmark patch'
+        cp dist/styleq.js "$RUNNER_TEMP/base.mjs"
+    - name: 'Build patch'
       run: |
         git checkout -f ${{ github.event.pull_request.head.sha }}
-        npm install --ignore-scripts --loglevel error
-        npm run benchmark:perf -- -o ${{ env.PATCH_JSON }}
-        echo "Ran successfully on patch branch"
-    - name: 'Collect results'
-      id: collect
+        npm ci --ignore-scripts --loglevel error
+        npm run build
+    - name: 'Compare base and patch'
+      id: compare
       run: |
-        echo "table<<EOF" >> $GITHUB_OUTPUT
-        npm run benchmark:compare -- ${{ env.BASE_JSON }} ${{ env.PATCH_JSON }} >> markdown
-        cat markdown >> $GITHUB_OUTPUT
+        node benchmark/performance.js --base "$RUNNER_TEMP/base.mjs" --report "$RUNNER_TEMP/report.md"
+        echo "report<<EOF" >> $GITHUB_OUTPUT
+        cat "$RUNNER_TEMP/report.md" >> $GITHUB_OUTPUT
         echo "EOF" >> $GITHUB_OUTPUT
     - name: 'Post comment'
       uses: edumserrano/find-create-or-update-comment@v3
@@ -103,6 +100,7 @@ jobs:
         body: |
           <!-- workflow-benchmarks-perf-data -->
           ### workflow: benchmarks/perf
-          Comparison of performance test results, measured in operations per second. Larger is better.
-          ${{ steps.collect.outputs.table }}
+          Comparison of performance test results. Smaller is better. A case is marked as slower or faster if it changed by at least 5% and the interval excludes no change.
+
+          ${{ steps.compare.outputs.report }}
         edit-mode: replace
