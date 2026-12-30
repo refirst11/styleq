@@ -6,7 +6,7 @@
 * Built-in memoization for updates.
 * Merges static and dynamic styles.
 * Supports various CSS compiler designs.
-* 1 KB gzipped runtime.
+* 1 KB runtime (minified and Brotli-compressed).
 
 ## Use
 
@@ -34,6 +34,7 @@ const [ className, inlineStyle ] = styleq(styles.root, { opacity });
 
 The `styleq` function efficiently merges deeply nested arrays of both extracted and inline style objects.
 
+* `null`, `undefined`, `false` and `''` are ignored, so styles can be conditional, e.g., `name && styles.named`.
 * Compiled styles must set the `$$css` property to `true` for production. And may be a string for development.
 * Any style object without the `$$css` property is treated as an **inline style**.
 * Compiled styles must be static for best performance. Create each object once and reuse it, as results are memoized for the object and not its contents. See [Supporting dynamic styles](#supporting-dynamic-styles).
@@ -98,7 +99,7 @@ const styleqNoCache = styleq.factory({ disableCache: true });
 
 **Inline styles are merged together with static styles by default**, but can be merged independently if preferred. Both static and inline styles can be passed to `styleq` for merging. By default, the properties defined by static and inline styles are merged together. Results are memoized for the compiled styles and the names of the inline properties that are merged together, so changing the values of inline styles is fast. In certain circumstances, this merging strategy can result in better performance, as the deduplication of styles can reduce the number of CSS rules applied to the element (which improves browser layout times).
 
-If mixing is diabled, the static and inline styles will be treated as values for different attributes: either `className` OR `style` respectively. If an inline style sets a property that is later set by a static style, *both* the static class name and dynamic style property will be set. In practice this means that inline style declarations override those of static styles, whatever their position in the styles array passed to `styleq`. Therefore, memoization of class name merges is not changed by inline styles, and so provides the best general performance.
+If mixing is disabled, the static and inline styles will be treated as values for different attributes: either `className` OR `style` respectively. If an inline style sets a property that is later set by a static style, *both* the static class name and dynamic style property will be set. In practice this means that inline style declarations override those of static styles, whatever their position in the styles array passed to `styleq`. Therefore, memoization of class name merges is not changed by inline styles, and so provides the best general performance.
 
 ```js
 const styleqNoMix = styleq.factory({ disableMix: true });
@@ -152,7 +153,7 @@ Examples of how various compiler features and designs can supported with styleQ 
 * [Supporting high-performance inline styles](#supporting-high-performance-inline-styles)
 * [Supporting dynamic styles](#supporting-dynamic-styles)
 * [Supporting themes](#supporting-themes)
-* [Polyfilling logical properties and values](#polyfilling-logical-properties-and-values)
+* [Polyfilling features at runtime](#polyfilling-features-at-runtime)
 * [Implementing utility styles](#implementing-utility-styles)
 
 ### Supporting zero-conflict styles
@@ -469,7 +470,7 @@ const styles = {
   root: {
     $$css: true,
     // Compiler defines a custom key to mark this style object
-    // for processessing by the localized transform.
+    // for processing by the localized transform.
     $$css$localize: true,
     // [ LTR, RTL ]
     float: [ 'float-left', 'float-right' ]
@@ -573,9 +574,10 @@ const oocss1 = {
   __s: 's-1'
 };
 
-const View = (props) => (
-  <div {...props} className={styleq(oocss1, props.css)} />
-);
+const View = (props) => {
+  const [ className, style ] = styleq(oocss1, props.css);
+  return <div {...props} className={className} style={style} />;
+};
 
 const oocss2 = {
   $$css: true,

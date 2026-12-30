@@ -182,6 +182,9 @@ export function createCases(styleq) {
       },
       'large merge (transform)': () => {
         return styleqTransform([complexNestedStyleFixture]);
+      },
+      'small merge (empty string)': () => {
+        return styleq(basicStyleFixture1, basicStyleFixture2, '');
       }
     },
     'Compiled and inline styles': {
@@ -208,6 +211,18 @@ export function createCases(styleq) {
       },
       'large mix (mix disabled)': () => {
         return styleqNoMix([complexNestedStyleFixture, { width: '10px' }]);
+      },
+      'merged dynamic styles (mix disabled)': () => {
+        return styleqNoMix(
+          [basicStyleFixture1, { '--width': '10px' }],
+          [basicStyleFixture2, { '--width': '20px' }]
+        );
+      },
+      'merged dynamic styles (mix disabled, undefined value)': () => {
+        return styleqNoMix(
+          [basicStyleFixture1, { '--width': '10px' }],
+          [basicStyleFixture2, { '--width': undefined }]
+        );
       }
     },
     'Inline styles': {

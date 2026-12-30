@@ -10,19 +10,14 @@ export default function (api) {
   const isCommonJS = api.env('commonjs');
 
   return {
-    assumptions: {
-      iterableIsArray: true
-    },
     presets: [
       [
         '@babel/preset-env',
         {
-          exclude: ['@babel/plugin-transform-typeof-symbol'],
-          targets: {
-            browsers: '> 0%',
-            esmodules: false,
-            ie: '11'
-          },
+          // Browsers that support ES modules, for both builds
+          targets: { esmodules: true },
+          // `var` makes large inline styles about 5% faster in V8
+          include: ['transform-block-scoping'],
           modules: isCommonJS ? 'commonjs' : false
         }
       ],

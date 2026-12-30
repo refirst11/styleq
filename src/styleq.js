@@ -23,7 +23,7 @@ import type {
 // aren't part of the sequence.
 type CacheNode = {
   className: string,
-  debugString: string,
+  debug: string,
   // The properties that this step added to those of `parent`
   props: Array<string>,
   parent: CacheNode | null,
@@ -33,8 +33,8 @@ type CacheNode = {
 
 function createNode(parent: CacheNode | null): CacheNode {
   return {
-    className: parent !== null ? parent.className : '',
-    debugString: parent !== null ? parent.debugString : '',
+    className: parent ? parent.className : '',
+    debug: parent ? parent.debug : '',
     props: [],
     parent,
     compiled: null,
@@ -42,7 +42,7 @@ function createNode(parent: CacheNode | null): CacheNode {
   };
 }
 
-const hasOwn = (Object.prototype as $FlowFixMe).hasOwnProperty;
+const hasOwn = ({} as $FlowFixMe).hasOwnProperty;
 
 let root = createNode(null);
 // Start again when this many inline properties are cached, so that generated
@@ -65,6 +65,21 @@ function isDefined(node: CacheNode, prop: string): boolean {
   return false;
 }
 
+// Merges an inline style with the later ones. A later `undefined` is ignored.
+function mergeInline(
+  style: InlineStyle,
+  later: InlineStyle | null
+): InlineStyle {
+  const result = (Object as $FlowFixMe).assign({}, style);
+  for (const prop in later) {
+    const value = later[prop];
+    if (value !== undefined) {
+      result[prop] = value;
+    }
+  }
+  return result;
+}
+
 // The inline styles that were skipped by the last call to `find`
 let skippedStyle: InlineStyle | null = null;
 
@@ -80,13 +95,13 @@ function find(
     const style = styles[i];
     if (Array.isArray(style)) {
       node = find(style, node, skipInline);
-    } else if (style != null && style !== false) {
+    } else if (style != null && style !== false && style !== '') {
       const next: CacheNode | void =
         node.compiled !== null ? node.compiled.get(style) : undefined;
       if (next !== undefined) {
         node = next;
       } else if (skipInline && style.$$css == null) {
-        skippedStyle = (Object as $FlowFixMe).assign({}, style, skippedStyle);
+        skippedStyle = mergeInline(style, skippedStyle);
       } else {
         return undefined;
       }
@@ -104,7 +119,7 @@ function createStyleq(options?: StyleqOptions<>): Styleq<> {
       skippedStyle = null;
       const found = find(styles, root, disableMix === true);
       if (found !== undefined) {
-        return [found.className, skippedStyle, found.debugString];
+        return [found.className, skippedStyle, found.debug];
       }
     }
     // The result of the styles processed so far
@@ -114,7 +129,7 @@ function createStyleq(options?: StyleqOptions<>): Styleq<> {
       ? root
       : {
           className: '',
-          debugString: '',
+          debug: '',
           props: [],
           parent: null,
           compiled: null,
@@ -126,7 +141,11 @@ function createStyleq(options?: StyleqOptions<>): Styleq<> {
     while (styles.length > 0) {
       const possibleStyle = styles.pop();
       // Skip empty items
-      if (possibleStyle == null || possibleStyle === false) {
+      if (
+        possibleStyle == null ||
+        possibleStyle === false ||
+        possibleStyle === ''
+      ) {
         continue;
       }
       // Push nested styles back onto the stack to be processed
@@ -195,8 +214,8 @@ function createStyleq(options?: StyleqOptions<>): Styleq<> {
             : classNameChunk;
         }
         if (compiledKeyValue !== true) {
-          nextNode.debugString = node.debugString
-            ? compiledKeyValue + '; ' + node.debugString
+          nextNode.debug = node.debug
+            ? compiledKeyValue + '; ' + node.debug
             : compiledKeyValue;
         }
         if (isCached) {
@@ -213,7 +232,7 @@ function createStyleq(options?: StyleqOptions<>): Styleq<> {
 
       // ----- DYNAMIC: Process inline style object -----
       else if (disableMix === true) {
-        inlineStyle = (Object as $FlowFixMe).assign({}, style, inlineStyle);
+        inlineStyle = mergeInline(style, inlineStyle);
       } else {
         // There is nothing to record if there are no more styles
         const isLast = styles.length === 0;
@@ -265,7 +284,7 @@ function createStyleq(options?: StyleqOptions<>): Styleq<> {
       }
     }
 
-    return [node.className, inlineStyle, node.debugString];
+    return [node.className, inlineStyle, node.debug];
   };
 }
 
